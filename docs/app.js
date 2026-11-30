@@ -1371,7 +1371,7 @@ function editor(e) {
   const {close} = overlay(panel);
   const updatePanel = (...children) => {
     const position = panel.scrollTop;
-    panel.replaceChildren(h("div", {class: "handle"}), ...children);
+    panel.replaceChildren(...sheet(...children).childNodes);
     panel.scrollTop = position;
   };
   const dates = [], timeslots = [];
