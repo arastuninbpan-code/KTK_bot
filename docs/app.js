@@ -1228,7 +1228,7 @@ function appView() {
         h("button", {class: "icon-btn", "aria-label": "Обновить", onclick: () => load(true)}, icon("refresh")),
         h("button", {class: "icon-btn", "aria-label": "Выйти", onclick: () => confirmDialog("Выйти?", "Чтобы войти снова, понадобится ваш шестизначный код.", "Выйти", logout)}, icon("exit"))),
       h("div", {class: "tabs", role: "tablist"},
-        [["all", "Расписание"], ["mine", "Мои смены"], ["venues", "Площадки"]].map(([t, label]) => h("button", {class: "tab", role: "tab", "aria-selected": String(state.tab === t), onclick: () => { state.tab = t; render(); window.scrollTo(0, 0); }}, label)))),
+        [["all", "Расписание"], ["mine", "Мои смены"], ["venues", "Площадки"]].map(([t, label]) => h("button", {class: "tab", role: "tab", "aria-selected": String(state.tab === t), onclick: () => { state.tab = t; render(); }}, label)))),
     offlineBar(), old, body,
     canEdit && state.tab !== "venues" ? h("button", {class: "fab", "aria-label": "Добавить событие", onclick: () => editor(null)}, icon("plus")) : null);
 }
@@ -1295,7 +1295,13 @@ function editor(e) {
   const draft = e
     ? {row: e.row, rev: e.rev, kind: (e.meta && e.meta.kind) || "event", note: (e.meta && e.meta.note) || "", sendDm: false, publish: false, title: e.title, date: e.date, dateEnd: e.dateEnd || "", time: times[0] || "", extra: times.slice(1), end: e.end || "", hall: e.hall || "", roles: JSON.parse(JSON.stringify(e.roles))}
     : {kind: "event", note: "", sendDm: true, publish: true, title: "", date: state.today, dateEnd: "", time: "", extra: [], end: "", hall: "", roles: {}};
-  const {ov, close} = overlay("");
+  const panel = sheet();
+  const {close} = overlay(panel);
+  const updatePanel = (...children) => {
+    const position = panel.scrollTop;
+    panel.replaceChildren(h("div", {class: "handle"}), ...children);
+    panel.scrollTop = position;
+  };
   const dates = [], timeslots = [];
   let taskContent;
   const paint = () => {
@@ -1306,7 +1312,7 @@ function editor(e) {
         onclick: () => { draft.kind = key; paint(); }}, label)));
     if (draft.kind === "tasks") {
       if (!taskContent) taskContent = taskBookContent();
-      ov.replaceChildren(sheet(h("h2", {}, "Задачник"), kindSwitch, taskContent, h("button", {class: "btn light", onclick: close}, "Закрыть")));
+      updatePanel(h("h2", {}, "Задачник"), kindSwitch, taskContent, h("button", {class: "btn light", onclick: close}, "Закрыть"));
       return;
     }
     const venues = [...new Set([...state.venues, draft.hall].filter(Boolean))];
@@ -1415,7 +1421,7 @@ function editor(e) {
       for (const slot of slots) saveEventOptimistic(e, slot, force, meta);
     };
     save.addEventListener("click", () => doSave(false));
-    ov.replaceChildren(sheet(h("h2", {}, draft.row ? "Редактировать событие" : "Новое событие"),
+    updatePanel(h("h2", {}, draft.row ? "Редактировать событие" : "Новое событие"),
       kindSwitch,
       h("label", {class: "field"}, h("span", {}, "Название"), title),
       meetingBlock,
@@ -1430,7 +1436,7 @@ function editor(e) {
       h("div", {class: "field"}, h("span", {}, "Площадка"), hallChips, warn),
       h("div", {class: "field"}, h("span", {}, "Кто занят"), h("div", {class: "hint-line"}, "Необязательно: можно создать событие без сотрудников и назначить их позже."), ...roleBlocks, warnOff),
       err,
-      h("div", {class: "actions"}, h("button", {class: "btn light", onclick: () => close()}, "Отмена"), save)));
+      h("div", {class: "actions"}, h("button", {class: "btn light", onclick: () => close()}, "Отмена"), save));
   };
   paint();
 }
