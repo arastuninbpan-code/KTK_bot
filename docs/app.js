@@ -1296,6 +1296,7 @@ function editor(e) {
     ? {row: e.row, rev: e.rev, kind: (e.meta && e.meta.kind) || "event", note: (e.meta && e.meta.note) || "", sendDm: false, publish: false, title: e.title, date: e.date, dateEnd: e.dateEnd || "", time: times[0] || "", extra: times.slice(1), end: e.end || "", hall: e.hall || "", roles: JSON.parse(JSON.stringify(e.roles))}
     : {kind: "event", note: "", sendDm: true, publish: true, title: "", date: state.today, dateEnd: "", time: "", extra: [], end: "", hall: "", roles: {}};
   const {ov, close} = overlay("");
+  const repeats = [];
   let taskContent;
   const paint = () => {
     const kinds = [["event", "Событие"], ["meeting", "Собрание"]];
@@ -1340,7 +1341,7 @@ function editor(e) {
     refreshClash();
     const origNames = new Set(e ? Object.values(e.roles || {}).flat() : []);
     const offState = () => {
-      const dDays = eventDays(draft);
+      const dDays = [...eventDays(draft), ...(draft.kind === "event" ? repeats.map(r => r.date).filter(Boolean) : [])];
       const bad = [...new Set(Object.values(draft.roles).flat())].filter((n) => !origNames.has(n) && blockedDays(n, dDays).length);
       return {bad, dDays, block: Boolean(bad.length) && !isAdmin()};
     };
@@ -1381,11 +1382,28 @@ function editor(e) {
       draft.row ? h("div", {class: "hint-line"}, "Если ничего не отмечено, собрание просто сохранится без рассылки.") : null);
     const meetingBlock = meeting ? h("div", {class: "meetblock"}, h("label", {class: "field"}, h("span", {}, "Текст собрания"), note), h("div", {class: "field"}, h("span", {}, "Документ"), fileList), announceBox) : null;
     const save = h("button", {class: "btn", disabled: Boolean(draft.uploading)}, draft.row ? "Сохранить" : (meeting ? "Создать собрание" : "Создать"));
-    const doSave = (force) => {
+    const repeatable = !e && draft.kind === "event" && !draft.multi && !draft.dateEnd;
+    const addRepeat = (anotherDate) => repeatable ? h("button", {class: "repeat-btn", "aria-label": anotherDate ? "Добавить дату" : "Добавить время", onclick: () => {
+      repeats.push({date: anotherDate ? "" : draft.date, time: anotherDate ? draft.time : "", end: anotherDate ? draft.end : ""});
+      paint();
+    }}, "+") : null;
+    const repeatFields = repeatable ? repeats.map((slot, i) => {
+      const field = (key, type, label) => h("label", {class: "field"}, h("span", {}, label), h("input", {class: "input", type, value: slot[key], oninput: ev => { slot[key] = ev.target.value; refreshOff(); }}));
+      return h("div", {class: "repeat-slot"}, field("date", "date", "Дата повтора"),
+        h("button", {class: "repeat-btn", "aria-label": "Убрать повтор", onclick: () => { repeats.splice(i, 1); paint(); }}, "−"),
+        field("time", "time", "Начало"), field("end", "time", "Окончание"));
+    }) : [];    const doSave = (force) => {
       err.textContent = "";
       const event = {title: draft.title.trim(), date: draft.date, dateEnd: draft.dateEnd || "", time: [draft.time, ...draft.extra].filter(Boolean).join(", "), end: draft.end, hall: draft.hall, roles: draft.roles};
       if (!event.title) return shakeBad(title, err, "Введите название события");
       if (!event.date) return shakeBad(date, err, "Укажите дату");
+      const copies = repeatable ? repeats.map(slot => ({...event, ...slot, dateEnd: ""})) : [];
+      const slots = [event, ...copies];
+      if (copies.length) {
+        if (slots.some(s => !validDate(s.date) || (s.end && (!s.time || s.end <= s.time)))) { err.textContent = "Проверьте даты и время окончания повторов."; return; }
+        if (slots.some((s, i) => slots.slice(0, i).some(p => p.date === s.date && (p.time === s.time || (p.time && s.time && slotsMeet(p, s)))))) { err.textContent = "Повторы в один день совпадают по времени."; return; }
+        clash = slots.flatMap(s => conflictsFor(s));
+      }
       const off = offState();
       if (off.block) { err.textContent = "Не могут работать в эти дни: " + off.bad.join(", ") + ". Уберите их или смените дату."; return; }
       if (!force && clash.length) { confirmDialog("Площадка занята", `Площадка занята: ${clash.map((c) => `${c.title} (${timeLabel(c)})`).join("; ")}. Сохранить всё равно?`, "Сохранить", () => doSave(true)); return; }
@@ -1393,7 +1411,7 @@ function editor(e) {
       const meta = draft.kind === "meeting" || (e && e.meta && (e.meta.kind === "meeting" || e.meta.note))
         ? {kind: draft.kind, note: draft.note.trim(), sendDm: draft.sendDm, publish: draft.publish,
           ...(draft.kind === "meeting" && (draft.sendDm || draft.publish) ? (draft.row ? {resend: true} : {}) : {announce: false})} : null;
-      saveEventOptimistic(e, event, force || clash.length > 0, meta);
+      for (const slot of slots) saveEventOptimistic(e, slot, force, meta);
     };
     save.addEventListener("click", () => doSave(false));
     ov.replaceChildren(sheet(h("h2", {}, draft.row ? "Редактировать событие" : "Новое событие"),
@@ -1401,11 +1419,12 @@ function editor(e) {
       h("label", {class: "field"}, h("span", {}, "Название"), title),
       meetingBlock,
       h("div", {class: "row2"}, h("label", {class: "field", style: "flex:1"}, h("span", {}, "Дата"), date),
-        draft.dateEnd || draft.multi ? h("label", {class: "field", style: "flex:1"}, h("span", {}, "По"), dateEnd) : null),
-      draft.dateEnd || draft.multi ? null : h("button", {class: "link", onclick: () => { draft.multi = true; paint(); }}, "Несколько дней"),
+        draft.dateEnd || draft.multi ? h("label", {class: "field", style: "flex:1"}, h("span", {}, "По"), dateEnd) : null, addRepeat(true)),
+      draft.dateEnd || draft.multi || repeats.length ? null : h("button", {class: "link", onclick: () => { draft.multi = true; paint(); }}, "Несколько дней"),
       h("div", {class: "row2"},
         h("label", {class: "field", style: "flex:1"}, h("span", {}, "Начало"), start),
-        h("label", {class: "field", style: "flex:1"}, h("span", {}, "Окончание"), end)),
+        h("label", {class: "field", style: "flex:1"}, h("span", {}, "Окончание"), end), addRepeat(false)),
+      ...repeatFields,
       draft.extra.length ? h("div", {class: "hint-line"}, "Ещё время в таблице: " + draft.extra.join(", ")) : null,
       h("div", {class: "field"}, h("span", {}, "Площадка"), hallChips, warn),
       h("div", {class: "field"}, h("span", {}, "Кто занят"), h("div", {class: "hint-line"}, "Необязательно: можно создать событие без сотрудников и назначить их позже."), ...roleBlocks, warnOff),
