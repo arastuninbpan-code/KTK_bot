@@ -476,4 +476,4 @@ button.task-card { width: 100%; text-align: start; font: inherit; color: inherit
 .repeat-row .field { flex: 1 1 0; min-width: 0; }
 .repeat-row .input, .repeat-btn { box-sizing: border-box; height: 46px; }
 .repeat-row .input { display: block; min-width: 0; padding-inline: 6px; }
-.repeat-btn { width: 46px; flex: none; border: var(--line); border-radius: 10px; background: var(--light); color: var(--navy); font: inherit; font-size: 23px; font-weight: 900; }
+.repeat-btn { width: 46px; flex: none; border: var(--line); border-radius: 10px; background: var(--light); color: var(--navy); font: inherit; font-size: 23px; font-weight: 900; }.offcal .calgrid { touch-action: none; user-select: none; -webkit-user-select: none; }

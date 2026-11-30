@@ -1092,6 +1092,53 @@ function personalTasks(me) {
   return box;
 }
 
+function availabilityGrid(cells, off, repaint) {
+  const grid = h("div", {class: "calgrid"}, ...cells);
+  let drag = null;
+  grid.addEventListener("touchstart", ev => ev.stopPropagation(), {passive: true});
+  grid.addEventListener("pointerdown", ev => {
+    const cell = ev.target.closest("[data-day]");
+    if (drag || ev.button !== 0 || !ev.isPrimary || !cell || cell.disabled) return;
+    drag = {id: ev.pointerId, start: cell.dataset.day, last: cell.dataset.day, add: !off.has(cell.dataset.day), moved: false};
+    cell.setPointerCapture(ev.pointerId);
+  });
+  function preview(ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const cell = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-day]");
+    if (!cell || !grid.contains(cell) || cell.dataset.day === drag.last) return;
+    drag.last = cell.dataset.day;
+    drag.moved = true;
+    const [from, to] = [drag.start, drag.last].sort();
+    for (const button of cells) {
+      const day = button.dataset.day;
+      const selected = !button.disabled && day >= from && day <= to ? drag.add : off.has(day);
+      button.classList.toggle("off", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+  }
+  grid.addEventListener("pointermove", preview);
+  grid.addEventListener("pointerup", ev => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    preview(ev);
+    const changed = drag.moved;
+    drag = null;
+    if (!changed) return; // одиночное нажатие обрабатывает обычная кнопка
+    for (const cell of cells) {
+      if (cell.disabled) continue;
+      if (cell.classList.contains("off")) off.add(cell.dataset.day);
+      else off.delete(cell.dataset.day);
+    }
+    repaint();
+  });
+  const cancel = ev => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    drag = null;
+    repaint();
+  };
+  grid.addEventListener("pointercancel", cancel);
+  grid.addEventListener("lostpointercapture", cancel);
+  return grid;
+}
 function profileSheet() {
   const me = state.me, cfg = window.KTK || {};
   const channels = me.channels || [];
@@ -1140,7 +1187,7 @@ function profileSheet() {
       const outM = d.slice(0, 7) !== ym, past = d < state.today;
       const shift = mine.some((e) => onDay(e, d));
       const locked = shift && !off.has(d); // смена уже назначена: «не могу» отметить нельзя
-      cells.push(h("button", {class: "calday" + (outM ? " out" : "") + (past ? " dis" : "") + (off.has(d) ? " off" : "") + (locked ? " shiftday" : "") + (d === state.today ? " today" : ""), disabled: past || outM || locked, "aria-pressed": String(off.has(d)),
+      cells.push(h("button", {"data-day": d, class: "calday" + (outM ? " out" : "") + (past ? " dis" : "") + (off.has(d) ? " off" : "") + (locked ? " shiftday" : "") + (d === state.today ? " today" : ""), disabled: past || outM || locked, "aria-pressed": String(off.has(d)),
         "aria-label": `${dayTitle(d)}${off.has(d) ? ", не могу работать" : ""}${shift ? ", у вас смена" : ""}`,
         onclick: () => { if (off.has(d)) off.delete(d); else off.add(d); paint(); }},
         h("b", {}, String(dateParts(d).d)), h("span", {class: "dots"}, shift ? h("i", {style: "background:#0A96DC"}) : null)));
@@ -1151,9 +1198,9 @@ function profileSheet() {
         h("div", {class: "caltitle"}, h("b", {}, `${MONTH_NAMES[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`)),
         h("button", {class: "cal-nav", "aria-label": "Следующий месяц", disabled: ym >= monthShift(thisYM, 12), onclick: () => { ym = monthShift(ym, 1); paint(); }}, "›")),
       h("div", {class: "calwd"}, ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((x, i) => h("span", {class: i > 4 ? "we" : ""}, x))),
-      h("div", {class: "calgrid"}, ...cells));
+      availabilityGrid(cells, off, paint));
     const n = [...off].filter((d) => d >= state.today).length;
-    info.textContent = (n ? `Отмечено дней: ${n}. На эти дни вас нельзя будет назначить на событие.` : "Нажимайте на даты, когда не можете работать.") + " Синий кружок — день, когда вам уже назначена смена: его отметить нельзя, об отказе от смены напишите администратору.";
+    info.textContent = (n ? `Отмечено дней: ${n}. На эти дни вас нельзя будет назначить на событие.` : "Нажимайте на даты, когда не можете работать.") + " Проведите от первой даты до последней, чтобы отметить период. Начните с отмеченной даты, чтобы снять отметки. Синий кружок — день, когда вам уже назначена смена: его отметить нельзя, об отказе от смены напишите администратору.";
     save.disabled = !dirty();
   };
   save.addEventListener("click", () => {
