@@ -191,6 +191,9 @@ function applyOp(op) {
   } else if (op.t === "vDel") {
     state.venues = state.venues.filter((v) => hallKey(v) !== hallKey(op.name));
     delete state.venueColors[op.name];
+  } else if (op.t === "taskStatus" && op.owner === state.me.uid) {
+    const task = state.me.tasks?.find(t => t.id === op.id);
+    if (task) task.done = op.done;
   } else if (op.t === "off") {
     state.me.off = [...new Set([...(state.me.off || []).filter((d) => !op.remove.includes(d)), ...op.add])].sort();
   }
@@ -227,7 +230,10 @@ function enqueue(op) {
 const sendOp = (op) => {
   const target = op.id ? "id-" + op.id : String(op.row);
   const byRow = op.id ? {} : {rev: op.rev};
+  if (op.owner && op.owner !== state.me?.uid) throw Object.assign(new Error("Правка принадлежит другому профилю"), {status: 403});
   switch (op.t) {
+    case "taskWrite": return api(op.method, "/api/tasks", op.body);
+    case "taskStatus": return api("POST", "/api/tasks/status", {id: op.id, done: op.done});
     case "evNew": return api("POST", "/api/events", {event: op.event, id: op.id, force: op.force || undefined, meta: op.meta || undefined});
     case "evEdit": return api("PUT", `/api/events/${target}`, {event: op.event, ...byRow, force: op.force || undefined, meta: op.meta || undefined});
     case "evDel": return api("DELETE", `/api/events/${target}`, byRow);
@@ -248,7 +254,7 @@ async function pumpQueue() {
   let drained = true;
   while (queue.length && state.token) {
     const op = queue[0];
-    try { await sendOp(op); if (op.t.startsWith("ev")) needFlush = true; queue.shift(); saveQueue(); retryMs = 4000; }
+    try { await sendOp(op); if (op.t === "taskWrite" && taskSnapshot?.owner === op.owner) taskSnapshot.tasks = projectTask(taskSnapshot.tasks, op); if (op.t.startsWith("ev")) needFlush = true; queue.shift(); saveQueue(); retryMs = 4000; }
     catch (e) {
       if (!state.token) break;
       if (retryable(e)) {
@@ -260,7 +266,10 @@ async function pumpQueue() {
     }
   }
   sending = false;
-  if (state.token && drained) { scheduleFlush(); await load(false, true); } // сверяемся с сервером: события получают настоящие номера, отклонённое откатывается
+  if (state.token && drained) { scheduleFlush(); await load(false, true); document.querySelectorAll("[data-task-status]").forEach(input => {
+    const task = state.me?.tasks?.find(t => t.id === input.dataset.taskStatus);
+    if (task) input.checked = task.done;
+  }); document.querySelector(".admin-task-list")?.dispatchEvent(new Event("task-sync")); } // сверяемся с сервером: события получают настоящие номера, отклонённое откатывается
 }
 const sortEvents = () => state.events.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 const offlineNow = () => state.offline || navigator.onLine === false;
@@ -274,6 +283,7 @@ function shakeBad(input, err, text) {
 
 /** keepQueue: вход «истёк» сам, не по кнопке — несохранённые правки не выбрасываем, они уйдут после нового входа. */
 function logout(keepQueue = false) {
+  taskSnapshot = null;
   clearTimeout(retryTimer);
   if (!keepQueue) queue = [];
   try { localStorage.removeItem("ktk_token"); localStorage.removeItem("ktk_cache"); if (!keepQueue) localStorage.removeItem(QKEY); } catch (_) {}
@@ -989,17 +999,34 @@ function allTaskCards(tasks, onEdit) {
   }));
 }
 
+let taskSnapshot = null;
+function projectTask(tasks, op) {
+  if (op.method === "DELETE") return tasks.filter(t => t.id !== op.body.id);
+  const result = tasks.filter(t => t.id !== op.body.id);
+  result.push(op.preview);
+  return result;
+}
 function adminProfileTasks() {
   const box = h("section", {}, h("h3", {}, "Все задачи"), "Загрузка…");
+  const owner = state.me.uid;
+  function paint() {
+    if (!taskSnapshot || taskSnapshot.owner !== owner) return;
+    let tasks = taskSnapshot.tasks;
+    for (const op of queue) if (op.t === "taskWrite" && op.owner === owner) tasks = projectTask(tasks, op);
+    box.replaceChildren(allTaskCards(tasks, task => {
+      const {close} = overlay(sheet(h("h2", {}, "Редактировать задачу"), taskBookContent(task, () => { close(); paint(); }), h("button", {class: "btn light", onclick: close}, "Закрыть")));
+    }));
+  }
   async function refresh() {
     try {
       const data = await api("GET", "/api/tasks");
-      box.replaceChildren(allTaskCards(data.tasks, task => {
-        const {close} = overlay(sheet(h("h2", {}, "Редактировать задачу"), taskBookContent(task, () => { close(); refresh(); }), h("button", {class: "btn light", onclick: () => close()}, "Закрыть")));
-      }));
-    } catch (err) { box.replaceChildren(h("h3", {}, "Все задачи"), h("p", {role: "alert"}, err.message)); }
+      if (state.me?.uid !== owner) return;
+      taskSnapshot = {...data, owner}; paint();
+    } catch (err) { if (taskSnapshot?.owner !== owner) box.textContent = err.message; }
   }
-  refresh();
+  box.addEventListener("task-sync", refresh);
+  box.classList.add("admin-task-list");
+  paint(); refresh();
   return box;
 }
 function taskBookContent(task = null, onChange = null) {
@@ -1007,7 +1034,7 @@ function taskBookContent(task = null, onChange = null) {
 
   async function refresh() {
     try {
-      const data = await api("GET", "/api/tasks", {peopleOnly: true});
+      const data = taskSnapshot?.owner === state.me.uid ? taskSnapshot : await api("GET", "/api/tasks", {peopleOnly: true});
       const text = h("textarea", {class: "input", required: true, maxlength: 2000});
       const due = h("input", {class: "input", type: "date", required: true});
       text.value = task ? task.text : "";
@@ -1020,18 +1047,20 @@ function taskBookContent(task = null, onChange = null) {
         if (!selected.size) return toast("Выберите исполнителя", {bad: true});
         submit.disabled = true;
         try {
-          await api(task ? "PUT" : "POST", "/api/tasks", {id, version: task && (task.version || 0), text: text.value, due: due.value, people: [...selected]});
-          toast(task ? "Задача сохранена" : "Задача назначена");
-          if (onChange) onChange(); else await refresh();
-          load();
+          const body = {id, version: task?.version || 0, text: text.value.trim(), due: due.value, people: [...selected]};
+          if (!body.text) throw new Error("Введите текст задачи");
+          const people = data.people.filter(p => selected.has(p.id)).map(p => task?.people.find(old => old.id === p.id) || {...p, done: false, seen: false});
+          enqueue({t: "taskWrite", owner: state.me.uid, method: task ? "PUT" : "POST", body, preview: {...body, people, version: task ? body.version + 1 : 0}});
+          toast("В очереди на отправку");
+          if (onChange) onChange(); else { form.reset(); selected.clear(); refresh(); }
         } catch (e) { submit.disabled = false; toast(e.message, {bad: true}); }
       }}, h("label", {class: "field"}, "Что сделать", text), h("label", {class: "task-deadline"}, h("span", {}, "Срок включительно"), due),
       h("fieldset", {}, h("legend", {}, "Исполнители"), data.people.map(p => h("label", {class: "check"}, h("input", {type: "checkbox", checked: selected.has(p.id), onchange: ev => ev.target.checked ? selected.add(p.id) : selected.delete(p.id)}), p.name))), submit);
       content.replaceChildren(form);
       if (task) content.append(h("button", {class: "btn coral", onclick: () => confirmDialog("Удалить задачу?", task.text, "Удалить", async () => {
         try {
-          await api("DELETE", "/api/tasks", {id, version: task.version || 0});
-          onChange(); load(); toast("Задача удалена");
+          enqueue({t: "taskWrite", owner: state.me.uid, method: "DELETE", body: {id, version: task.version || 0}});
+          onChange(); toast("Удаление в очереди");
         } catch (err) { toast(err.message, {bad: true}); }
       })}, "Удалить задачу"));
     } catch (err) { content.textContent = err.message; }
@@ -1045,12 +1074,8 @@ function personalTasks(me) {
   const box = h("section", {}, h("h3", {}, "Мои задачи"));
   if (!list.length) box.append(h("p", {class: "muted"}, "Назначенных задач пока нет"));
   list.forEach(t => {
-    const check = h("input", {type: "checkbox", checked: t.done, onchange: async () => {
-      const done = check.checked;
-      check.disabled = true;
-      try { await api("POST", "/api/tasks/status", {id: t.id, done}); t.done = done; }
-      catch (err) { check.checked = t.done; toast(err.message, {bad: true}); }
-      finally { check.disabled = false; }
+    const check = h("input", {type: "checkbox", "data-task-status": t.id, checked: t.done, onchange: () => {
+      enqueue({t: "taskStatus", owner: me.uid, id: t.id, done: check.checked});
     }});
     box.append(h("label", {class: "task-card check"}, check, h("span", {}, h("b", {}, t.text), h("small", {}, "До " + dayTitle(t.due) + " " + t.due.slice(0,4)))));
   });
