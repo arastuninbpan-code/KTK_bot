@@ -472,7 +472,8 @@ button.task-card { width: 100%; text-align: start; font: inherit; color: inherit
 .task-form legend { padding: 0 4px; }
 .task-form .check { align-items: center; }
 .task-form .check input { margin: 0; }
-.repeat-btn { align-self: end; width: 42px; height: 42px; flex: none; border: var(--line); border-radius: 10px; background: var(--light); color: var(--navy); font: inherit; font-size: 23px; font-weight: 900; }
-.row2:has(.repeat-btn) .field, .repeat-slot .field, .row2:has(.repeat-btn) input { min-width: 0; }
-.repeat-slot { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 10px; border-top: 1px solid #b6c8d7; margin-top: 12px; }
-.repeat-slot .repeat-btn { justify-self: end; }
+.repeat-row { display: flex; align-items: flex-end; gap: 8px; }
+.repeat-row .field { flex: 1 1 0; min-width: 0; }
+.repeat-row .input, .repeat-btn { box-sizing: border-box; height: 46px; }
+.repeat-row .input { display: block; min-width: 0; padding-inline: 6px; }
+.repeat-btn { width: 46px; flex: none; border: var(--line); border-radius: 10px; background: var(--light); color: var(--navy); font: inherit; font-size: 23px; font-weight: 900; }
