@@ -472,8 +472,11 @@ button.task-card { width: 100%; text-align: start; font: inherit; color: inherit
 .task-form legend { padding: 0 4px; }
 .task-form .check { align-items: center; }
 .task-form .check input { margin: 0; }
-.repeat-row { display: flex; align-items: flex-end; gap: 8px; }
-.repeat-row .field { flex: 1 1 0; min-width: 0; }
-.repeat-row .input, .repeat-btn { box-sizing: border-box; height: 46px; }
-.repeat-row .input { display: block; min-width: 0; padding-inline: 6px; }
-.repeat-btn { width: 46px; flex: none; border: var(--line); border-radius: 10px; background: var(--light); color: var(--navy); font: inherit; font-size: 23px; font-weight: 900; }.offcal .calgrid { touch-action: none; user-select: none; -webkit-user-select: none; }
+.repeat-row { --control: 46px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: var(--control); align-items: end; gap: 8px; }
+.repeat-row:has(input[type="time"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.repeat-row .field { display: grid; min-width: 0; }
+.repeat-row .input, .repeat-btn { box-sizing: border-box; height: var(--control); min-height: var(--control); margin: 0; }
+.repeat-row .input { appearance: none; -webkit-appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; padding: 0 8px; line-height: normal; }
+.repeat-row .input::-webkit-date-and-time-value { line-height: 1.2; text-align: start; margin: 0; }
+.repeat-btn { display: grid; place-items: center; width: var(--control); padding: 0; border: var(--line); border-radius: 10px; background: var(--light); color: var(--navy); font: inherit; font-size: 23px; line-height: 1; font-weight: 900; }
+.offcal .calgrid { touch-action: none; user-select: none; -webkit-user-select: none; }
