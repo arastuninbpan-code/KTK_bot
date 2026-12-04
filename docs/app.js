@@ -1544,13 +1544,19 @@ function picker(role, selected, onDone, ctx = {}) {
         h("span", {class: "box"}, sel.includes(n) ? icon("check") : null), h("span", {class: "pn"}, n, note ? h("small", {}, note) : null));
     }), ...(names.length ? [] : [h("div", {class: "empty"}, "Никого не нашли")]));
     // группы из таблицы: одно нажатие добавляет всех, ещё одно — убирает
-    groups.replaceChildren(...state.groups.filter((g) => g.members.length).map((g) => {
+    const availableNames = state.staff.filter(n => sel.includes(n) || isAdmin() || !blockedDays(n, days).length);
+    const allSelected = availableNames.length > 0 && availableNames.every(n => sel.includes(n));
+    const allButton = h("button", {class: "chip group" + (allSelected ? " on" : ""), onclick: () => {
+      sel = allSelected ? sel.filter(n => !availableNames.includes(n)) : [...new Set([...sel, ...availableNames])];
+      fill();
+    }}, icon("group"), "Все");
+    groups.replaceChildren(allButton, ...state.groups.filter((g) => g.members.length).map((g) => {
       const free = g.members.filter((n) => sel.includes(n) || isAdmin() || !blockedDays(n, days).length);
       const all = free.length > 0 && free.every((n) => sel.includes(n));
       return h("button", {class: "chip group" + (all ? " on" : ""), onclick: () => { sel = all ? sel.filter((n) => !g.members.includes(n)) : [...new Set([...sel, ...g.members.filter((n) => sel.includes(n) || isAdmin() || !blockedDays(n, days).length)])]; fill(); }}, icon("group"), `${g.name} · ${g.members.length}`);
     }));
   };
-  const {close} = overlay(sheet(h("h2", {}, roleText(role)), state.groups.some((g) => g.members.length) ? h("div", {class: "field"}, h("span", {}, "Группы"), groups) : null, search, list,
+  const {close} = overlay(sheet(h("h2", {}, roleText(role)), h("div", {class: "field"}, h("span", {}, "Группы"), groups), search, list,
     h("div", {class: "actions"}, h("button", {class: "btn", onclick: () => { close(); onDone(sel); }}, "Готово"))));
   fill();
 }
