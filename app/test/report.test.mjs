@@ -22,6 +22,17 @@ import {parseEvents} from "../lib/core.mjs";
 const EV = parseEvents(events(), "2026-10-01");
 const meeting = (e) => e.id === "aaaaaaa4";
 
+test("спектакли: показы и персональный состав за период", () => {
+  const show = {date: "2026-10-02", time: "11:00, 15:00", title: "Спектакль «Бука»",
+    roles: {"Актёры": ["Анна", "Борис", "Анна"], "Техника": ["Иван"]}};
+  const report = buildReport([show, {...show, date: "2026-10-03", time: "18:00", roles: {"Актеры": ["Анна"]}},
+    {...show, title: "Репетиция спектакля «Бука»"}, {...show, meeting: true},
+    {...show, date: "2026-11-01"}], {kind: "plays", from: "2026-10-01", to: "2026-10-31", isMeeting: e => e.meeting});
+  assert.deepEqual(report.rows, [["Спектакль «Бука»", "3", "Анна — 3; Борис — 2"]]);
+  assert.equal(report.total[1], "3");
+  assert.match(reportCsv(report), /Анна — 3/);
+});
+
 test("по площадке: события, часы, собрания, итоги", () => {
   const r = buildReport(EV, {from: "2026-10-01", to: "2026-10-31", kind: "venue", value: "большая сцена", isMeeting: meeting});
   assert.equal(r.rows.length, 3);

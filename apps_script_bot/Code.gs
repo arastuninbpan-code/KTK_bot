@@ -777,7 +777,7 @@ function occupancyRows(events, today, isMeeting = () => false) {
 // ===== lib/report.mjs =====
 // Отчёты за период: по площадке, по сотруднику, по отделу (должности). Чистые функции: события -> таблица.
 
-const REPORT_KINDS = {venue: "Площадка", person: "Сотрудник", role: "Отдел"};
+const REPORT_KINDS = {venue: "Площадка", person: "Сотрудник", role: "Отдел", plays: "Спектакли"};
 const REPORT_WIDTH = 7; // все отчёты в листе одной ширины
 const REPORT_CAP = 30; // и одной высоты: строк под данные в блоке
 const REPORT_HEAD = 4; // строк шапки блока: заголовок, период, итоги, названия колонок
@@ -839,7 +839,38 @@ function buildReport(events, {from, to, kind, value = "", isMeeting = () => fals
   const occ = occurrences(events, from, to, isMeeting);
   const v = String(value || "").trim();
   let columns, rows, summary, total;
-  if (kind === "venue") {
+  if (kind === "plays") {
+    const plays = new Map();
+    let shows = 0;
+    for (const o of occ) {
+      const title = o.title.trim();
+      if (o.meeting || !/^спектакль(?=$|[\s:«"„(–—-])/iu.test(title)) continue;
+      const cast = new Map();
+      for (const [role, names] of Object.entries(o.roles)) {
+        if (norm(role) === "актеры") {
+          for (const name of names) cast.set(norm(name), name);
+        }
+      }
+      if (!cast.size) continue;
+      const count = new Set(o.time.split(",").map(t => t.trim()).filter(Boolean)).size || 1;
+      const play = plays.get(norm(title)) || {title, shows: 0, actors: new Map()};
+      plays.set(norm(title), play);
+      play.shows += count;
+      shows += count;
+      for (const [key, name] of cast) {
+        const actor = play.actors.get(key) || {name, count: 0};
+        actor.count += count;
+        play.actors.set(key, actor);
+      }
+    }
+    columns = ["Спектакль", "Показов по расписанию", "Актёры (показов у каждого)"];
+    rows = [...plays.values()].sort((a, b) => a.title.localeCompare(b.title, "ru")).map(play => [
+      play.title, play.shows, [...play.actors.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"))
+        .map(actor => actor.name + " — " + actor.count).join("; ")
+    ]);
+    summary = [["Названий", plays.size], ["Показов по расписанию", shows]];
+    total = ["ИТОГО", shows, ""];
+  } else if (kind === "venue") {
     const list = v ? occ.filter((o) => norm(o.hall) === norm(v)) : occ.filter((o) => o.hall);
     columns = ["Дата", "Время", "Площадка", "Событие", "Тип", "Часы", "Состав"];
     rows = list.map((o) => [ddmmyyyy(o.date), span(o), o.hall, o.title, o.meeting ? "Собрание" : "Событие", hoursText(o.min), Object.entries(o.roles).map(([r, n]) => r + ": " + n.join(", ")).join("; ")]);
@@ -874,7 +905,7 @@ function buildReport(events, {from, to, kind, value = "", isMeeting = () => fals
   return {kind, kindLabel: REPORT_KINDS[kind], value: v, from, to, columns, rows: rows.map((r) => r.map(String)), summary: summary.map(([a, b]) => [a, String(b)]), total: total.map(String), note: notes.join("; ")};
 }
 
-const reportTitle = (r) => `${r.kindLabel}: ${r.value || (r.kind === "venue" ? "все площадки" : r.kind === "role" ? "все отделы" : "все сотрудники")}`;
+const reportTitle = (r) => r.kind === "plays" ? "Спектакли и состав актёров" : `${r.kindLabel}: ${r.value || (r.kind === "venue" ? "все площадки" : r.kind === "role" ? "все отделы" : "все сотрудники")}`;
 const periodText = (r) => `${ddmmyyyy(r.from)} – ${ddmmyyyy(r.to)}`;
 
 /** Валидация параметров запроса. */
