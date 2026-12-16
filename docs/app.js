@@ -1268,7 +1268,7 @@ function reportSheet() {
       h("option", {value: ""}, allLabel()), valueOptions().map((v) => h("option", {value: v, selected: v === f.value}, v)));
     body.replaceChildren(
       h("div", {class: "field"}, h("span", {}, "По чему отчёт"),
-        h("div", {class: "seg2 rep-kinds", role: "tablist"}, [["venue", "Площадка"], ["person", "Сотрудник"], ["role", "Отдел"], ["plays", "Спектакли"]].map(([k, label]) => h("button", {class: "segb" + (f.kind === k ? " on" : ""), role: "tab", "aria-selected": String(f.kind === k), onclick: () => { f.kind = k; f.value = ""; result = null; paint(); }}, label))), f.kind === "plays" ? h("div", {class: "hint-line"}, "По расписанию за период. Учитываются события с названием, начинающимся со слова «Спектакль», и заполненным полем «Актёры».") : sel),
+        h("div", {class: "seg2", role: "tablist"}, [["venue", "Площадка"], ["person", "Сотрудник"], ["role", "Отдел"]].map(([k, label]) => h("button", {class: "segb" + (f.kind === k ? " on" : ""), role: "tab", "aria-selected": String(f.kind === k), onclick: () => { f.kind = k; f.value = ""; result = null; paint(); }}, label))), sel),
       h("div", {class: "field"}, h("span", {}, "Период"),
         h("div", {class: "rep-dates"},
           h("input", {type: "date", class: "input", value: f.from, "aria-label": "С даты", onchange: (e) => { f.from = e.target.value; result = null; paintOut(); }}),
