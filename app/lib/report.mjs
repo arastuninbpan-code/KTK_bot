@@ -65,6 +65,7 @@ export function buildReport(events, {from, to, kind, value = "", isMeeting = () 
   let columns, rows, summary, total;
   if (kind === "plays") {
     const plays = new Map();
+    const actors = new Map();
     let shows = 0;
     for (const o of occ) {
       const title = o.title.trim();
@@ -82,18 +83,18 @@ export function buildReport(events, {from, to, kind, value = "", isMeeting = () 
       play.shows += count;
       shows += count;
       for (const [key, name] of cast) {
-        const actor = play.actors.get(key) || {name, count: 0};
-        actor.count += count;
-        play.actors.set(key, actor);
+        actors.set(key, name);
+        play.actors.set(key, (play.actors.get(key) || 0) + count);
       }
     }
-    columns = ["Спектакль", "Показов по расписанию", "Актёры (показов у каждого)"];
-    rows = [...plays.values()].sort((a, b) => a.title.localeCompare(b.title, "ru")).map(play => [
-      play.title, play.shows, [...play.actors.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"))
-        .map(actor => actor.name + " — " + actor.count).join("; ")
-    ]);
+    const ordered = [...plays.values()].sort((a, b) => a.title.localeCompare(b.title, "ru"));
+    columns = ["Актёр", ...ordered.map(play => play.title), "Всего у актёра"];
+    rows = [...actors].sort((a, b) => a[1].localeCompare(b[1], "ru")).map(([key, name]) => {
+      const counts = ordered.map(play => play.actors.get(key) || 0);
+      return [name, ...counts.map(count => count || "—"), counts.reduce((sum, count) => sum + count, 0)];
+    });
     summary = [["Названий", plays.size], ["Показов по расписанию", shows]];
-    total = ["ИТОГО", shows, ""];
+    total = ["Показов по расписанию", ...ordered.map(play => play.shows), shows];
   } else if (kind === "venue") {
     const list = v ? occ.filter((o) => norm(o.hall) === norm(v)) : occ.filter((o) => o.hall);
     columns = ["Дата", "Время", "Площадка", "Событие", "Тип", "Часы", "Состав"];

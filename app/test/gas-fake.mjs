@@ -47,6 +47,7 @@ class Sheet {
   getLastColumn() { let m = 0; for (const row of this.cells) for (let j = row.length; j > 0; j--) if (row[j - 1] !== "") { m = Math.max(m, j); break; } return m; }
   getMaxRows() { return Math.max(this.maxRows, this.cells.length); }
   getMaxColumns() { return this.maxCols; }
+  insertColumnsAfter(c, n) { this.insertColumnsBefore(c + 1, n); this.maxCols += n; }
   getRange(r, c, nr = 1, nc = 1) { if (typeof r === "string") return {a1: r}; return new Range(this, r, c, nr, nc); }
   getParent() { return this.ss; }
   copyTo(ss) { const s = new Sheet("Копия " + this.name); s.cells = structuredClone(this.cells); s.ss = ss; ss.sheets.push(s); return s; }

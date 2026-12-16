@@ -26,11 +26,28 @@ test("спектакли: показы и персональный состав 
   const show = {date: "2026-10-02", time: "11:00, 15:00", title: "Спектакль «Бука»",
     roles: {"Актёры": ["Анна", "Борис", "Анна"], "Техника": ["Иван"]}};
   const report = buildReport([show, {...show, date: "2026-10-03", time: "18:00", roles: {"Актеры": ["Анна"]}},
+    {...show, title: "Спектакль «Яга»", time: "16:00", roles: {"Актёры": ["Борис"]}},
     {...show, title: "Репетиция спектакля «Бука»"}, {...show, meeting: true},
     {...show, date: "2026-11-01"}], {kind: "plays", from: "2026-10-01", to: "2026-10-31", isMeeting: e => e.meeting});
-  assert.deepEqual(report.rows, [["Спектакль «Бука»", "3", "Анна — 3; Борис — 2"]]);
-  assert.equal(report.total[1], "3");
-  assert.match(reportCsv(report), /Анна — 3/);
+  assert.deepEqual(report.columns, ["Актёр", "Спектакль «Бука»", "Спектакль «Яга»", "Всего у актёра"]);
+  assert.deepEqual(report.rows, [["Анна", "3", "—", "3"], ["Борис", "2", "1", "3"]]);
+  assert.deepEqual(report.total, ["Показов по расписанию", "3", "1", "4"]);
+  assert.match(reportCsv(report), /Анна;3;—;3/);
+});
+
+test("Google Таблица сохраняет всю матрицу и предыдущий отчёт", () => {
+  const g = loadGas({tabs: {}, props: {SHEET_ID: "x"}, now: NOW});
+  const names = Array.from({length: 35}, (_, i) => "Актёр " + i);
+  const events = Array.from({length: 28}, (_, i) => ({date: "2026-10-01", title: "Спектакль " + i, roles: {"Актёры": names}}));
+  const report = buildReport(events, {kind: "plays", from: "2026-10-01", to: "2026-10-31"});
+  g.ctx.__rep = report;
+  const save = () => g.run('saveReport_(__rep, "Админ")');
+  const sheet = g.ss.getSheetByName(save().sheetName);
+  assert.deepEqual(sheet.cells[36], report.rows.at(-1));
+  assert.deepEqual(sheet.cells[37], report.total);
+  save();
+  assert.deepEqual(sheet.cells[sheet.getLastRow() - 1], report.total);
+  assert.equal(sheet.cells.filter(row => row[0] === "Актёр").length, 2);
 });
 
 test("по площадке: события, часы, собрания, итоги", () => {

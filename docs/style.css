@@ -424,6 +424,12 @@ body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .rep-sum b { display: block; font-size: 20px; }
 .rep-sum span { font-size: 11px; font-weight: 800; color: var(--muted); }
 .rep-wrap { overflow: auto; max-height: 46vh; border: 2.5px solid var(--navy); border-radius: 12px; }
+.rep-matrix :is(td, th):first-child { position: sticky; left: 0; z-index: 1; min-width: 7em; max-width: 11em; }
+.rep-matrix tbody td:first-child { background: white; }
+.rep-matrix tbody tr:nth-child(even) td:first-child { background: #f1f8fc; }
+table.rep-matrix thead th { white-space: normal; min-width: 7em; z-index: 2; }
+table.rep-matrix thead th:first-child { z-index: 3; }
+table.rep-matrix tfoot td:first-child { z-index: 2; }
 table.rep { border-collapse: collapse; width: 100%; font-size: 13px; }
 table.rep th { position: sticky; top: 0; background: var(--blue); color: #fff; padding: 8px; text-align: left; white-space: nowrap; }
 table.rep td { padding: 7px 8px; border-top: 1px solid #b7cde0; vertical-align: top; }

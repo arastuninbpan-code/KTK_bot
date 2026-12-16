@@ -1696,6 +1696,24 @@ const REPORT_WIDTHS_ = [130, 110, 160, 250, 130, 90, 330];
 function saveReport_(report, by) {
   const ss = SpreadsheetApp.openById(prop_("SHEET_ID"));
   let sheet = ss.getSheetByName(TABS.reports);
+  if (report.kind === "plays") {
+    const name = "Отчёты по спектаклям";
+    const matrix = ss.getSheetByName(name) || ss.insertSheet(name);
+    const width = report.columns.length;
+    const data = [report.columns, ...report.rows, report.total];
+    if (width > matrix.getMaxColumns()) matrix.insertColumnsAfter(matrix.getMaxColumns(), width - matrix.getMaxColumns());
+    matrix.insertRowsBefore(1, data.length + 2);
+    matrix.getRange(1, 1).setValue("Спектакли · " + periodText(report)).setFontWeight("bold");
+    matrix.getRange(2, 1, data.length, width).setValues(data.map((row, i) =>
+      row.map((cell, j) => i && j && /^\d+$/.test(cell) ? Number(cell) : cell)));
+    styleHeaderRange_(matrix.getRange(2, 1, 1, width));
+    matrix.getRange(2, 1, 1, width).setWrap(true);
+    matrix.autoResizeRows(2, 1);
+    matrix.getRange(data.length + 1, 1, 1, width).setBackground(C.light).setFontWeight("bold");
+    matrix.setColumnWidth(1, 190);
+    matrix.setFrozenColumns(1);
+    return {sheetName: name, rows: report.rows.length, url: "https://docs.google.com/spreadsheets/d/" + prop_("SHEET_ID") + "/edit#gid=" + matrix.getSheetId()};
+  }
   if (!sheet) {
     sheet = ss.insertSheet(TABS.reports);
     REPORT_WIDTHS_.forEach((w, i) => sheet.setColumnWidth(i + 1, w));

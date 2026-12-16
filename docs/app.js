@@ -1244,7 +1244,7 @@ function reportSheet() {
     finally { busy = false; }
   };
   const show = async () => { const r = await run({}); if (r) { result = r.report; } paintOut(); };
-  const toSheet = async () => { const r = await run({save: true}); if (r) { result = r.report; toast(`Отчёт № ${r.saved.number} записан в лист «Отчёты»`, {plane: true}); if (r.saved.url) window.open(r.saved.url, "_blank", "noopener"); } paintOut(); };
+  const toSheet = async () => { const r = await run({save: true}); if (r) { result = r.report; toast(r.saved.sheetName ? `Сохранено в лист «${r.saved.sheetName}»` : `Отчёт № ${r.saved.number} записан в лист «Отчёты»`, {plane: true}); if (r.saved.url) window.open(r.saved.url, "_blank", "noopener"); } paintOut(); };
   const download = async () => {
     const r = await run({csv: true}); if (!r) return paintOut();
     const url = URL.createObjectURL(new Blob([r.csv], {type: "text/csv;charset=utf-8"}));
@@ -1257,11 +1257,11 @@ function reportSheet() {
     const r = result;
     out.replaceChildren(
       h("div", {class: "rep-sum"}, r.summary.map(([a, b]) => h("div", {}, h("b", {}, b), h("span", {}, a)))),
-      r.rows.length ? h("div", {class: "rep-wrap"}, h("table", {class: "rep"}, h("thead", {}, h("tr", {}, r.columns.map((c) => h("th", {}, c)))),
+      r.rows.length ? h("div", {class: "rep-wrap"}, h("table", {class: r.kind === "plays" ? "rep rep-matrix" : "rep"}, h("thead", {}, h("tr", {}, r.columns.map((c) => h("th", {}, c)))),
         h("tbody", {}, r.rows.map((row) => h("tr", {}, row.map((c) => h("td", {}, c))))), h("tfoot", {}, h("tr", {}, r.total.map((c) => h("td", {}, c))))))
         : h("div", {class: "hint-line"}, "За этот период ничего не нашлось"),
       r.note ? h("div", {class: "hint-line"}, "Внимание: " + r.note) : null,
-      r.rows.length ? h("div", {class: "actions"}, h("button", {class: "btn light", onclick: download}, "Скачать для Excel"), h("button", {class: "btn", onclick: toSheet}, "Записать в лист «Отчёты»")) : null);
+      r.rows.length ? h("div", {class: "actions"}, h("button", {class: "btn light", onclick: download}, "Скачать для Excel"), h("button", {class: "btn", onclick: toSheet}, r.kind === "plays" ? "Записать в Google Таблицу" : "Записать в лист «Отчёты»")) : null);
   };
   const paint = () => {
     const sel = h("select", {class: "input", "aria-label": "Что показать", onchange: (e) => { f.value = e.target.value; result = null; paintOut(); }},

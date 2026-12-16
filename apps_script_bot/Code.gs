@@ -841,6 +841,7 @@ function buildReport(events, {from, to, kind, value = "", isMeeting = () => fals
   let columns, rows, summary, total;
   if (kind === "plays") {
     const plays = new Map();
+    const actors = new Map();
     let shows = 0;
     for (const o of occ) {
       const title = o.title.trim();
@@ -858,18 +859,18 @@ function buildReport(events, {from, to, kind, value = "", isMeeting = () => fals
       play.shows += count;
       shows += count;
       for (const [key, name] of cast) {
-        const actor = play.actors.get(key) || {name, count: 0};
-        actor.count += count;
-        play.actors.set(key, actor);
+        actors.set(key, name);
+        play.actors.set(key, (play.actors.get(key) || 0) + count);
       }
     }
-    columns = ["Спектакль", "Показов по расписанию", "Актёры (показов у каждого)"];
-    rows = [...plays.values()].sort((a, b) => a.title.localeCompare(b.title, "ru")).map(play => [
-      play.title, play.shows, [...play.actors.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"))
-        .map(actor => actor.name + " — " + actor.count).join("; ")
-    ]);
+    const ordered = [...plays.values()].sort((a, b) => a.title.localeCompare(b.title, "ru"));
+    columns = ["Актёр", ...ordered.map(play => play.title), "Всего у актёра"];
+    rows = [...actors].sort((a, b) => a[1].localeCompare(b[1], "ru")).map(([key, name]) => {
+      const counts = ordered.map(play => play.actors.get(key) || 0);
+      return [name, ...counts.map(count => count || "—"), counts.reduce((sum, count) => sum + count, 0)];
+    });
     summary = [["Названий", plays.size], ["Показов по расписанию", shows]];
-    total = ["ИТОГО", shows, ""];
+    total = ["Показов по расписанию", ...ordered.map(play => play.shows), shows];
   } else if (kind === "venue") {
     const list = v ? occ.filter((o) => norm(o.hall) === norm(v)) : occ.filter((o) => o.hall);
     columns = ["Дата", "Время", "Площадка", "Событие", "Тип", "Часы", "Состав"];
@@ -3910,6 +3911,24 @@ const REPORT_WIDTHS_ = [130, 110, 160, 250, 130, 90, 330];
 function saveReport_(report, by) {
   const ss = SpreadsheetApp.openById(prop_("SHEET_ID"));
   let sheet = ss.getSheetByName(TABS.reports);
+  if (report.kind === "plays") {
+    const name = "Отчёты по спектаклям";
+    const matrix = ss.getSheetByName(name) || ss.insertSheet(name);
+    const width = report.columns.length;
+    const data = [report.columns, ...report.rows, report.total];
+    if (width > matrix.getMaxColumns()) matrix.insertColumnsAfter(matrix.getMaxColumns(), width - matrix.getMaxColumns());
+    matrix.insertRowsBefore(1, data.length + 2);
+    matrix.getRange(1, 1).setValue("Спектакли · " + periodText(report)).setFontWeight("bold");
+    matrix.getRange(2, 1, data.length, width).setValues(data.map((row, i) =>
+      row.map((cell, j) => i && j && /^\d+$/.test(cell) ? Number(cell) : cell)));
+    styleHeaderRange_(matrix.getRange(2, 1, 1, width));
+    matrix.getRange(2, 1, 1, width).setWrap(true);
+    matrix.autoResizeRows(2, 1);
+    matrix.getRange(data.length + 1, 1, 1, width).setBackground(C.light).setFontWeight("bold");
+    matrix.setColumnWidth(1, 190);
+    matrix.setFrozenColumns(1);
+    return {sheetName: name, rows: report.rows.length, url: "https://docs.google.com/spreadsheets/d/" + prop_("SHEET_ID") + "/edit#gid=" + matrix.getSheetId()};
+  }
   if (!sheet) {
     sheet = ss.insertSheet(TABS.reports);
     REPORT_WIDTHS_.forEach((w, i) => sheet.setColumnWidth(i + 1, w));
